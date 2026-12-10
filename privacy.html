@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nihongo Jouzu — Privacy Policy</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      max-width: 720px; margin: 0 auto; padding: 48px 24px 72px;
+      font: 15.5px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: #17191c; background: #fff;
+    }
+    @media (prefers-color-scheme: dark) {
+      body { color: #e7e9eb; background: #16181b; }
+      code { background: rgba(255,255,255,.09); }
+      hr { border-color: #2c3034; }
+      .muted { color: #9aa1ab; }
+    }
+    h1 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 6px; }
+    h2 { font-size: 16px; margin: 28px 0 8px; }
+    p, li { margin: 0 0 10px; }
+    ul { padding-left: 20px; }
+    code {
+      font: 13px ui-monospace, "Cascadia Mono", Consolas, monospace;
+      background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 5px;
+    }
+    hr { border: 0; border-top: 1px solid #e5e7eb; margin: 32px 0 20px; }
+    .muted { color: #6b7280; font-size: 13.5px; }
+    a { color: #2f7d5c; }
+  </style>
+</head>
+<body>
+  <h1>Nihongo Jouzu — Privacy Policy</h1>
+  <p class="muted">Last updated: 3 December 2026</p>
+
+  <p>
+    Nihongo Jouzu is a browser extension that translates Japanese, Chinese and Korean text into
+    English using a language model running on your own computer. There is no account, no telemetry,
+    and no server operated by the extension's author.
+  </p>
+
+  <h2>1. What is read</h2>
+  <p>
+    The extension reads the visible text of pages you open so it can decide what needs translating.
+    Specifically it reads text nodes and the <code>placeholder</code>, <code>title</code>,
+    <code>alt</code> and <code>aria-label</code> attributes of elements on the page.
+  </p>
+  <p>
+    It deliberately skips <code>&lt;script&gt;</code>, <code>&lt;style&gt;</code>,
+    <code>&lt;pre&gt;</code>, <code>&lt;code&gt;</code>, form field values, editable regions, and
+    anything marked <code>translate="no"</code> or <code>.notranslate</code>. It does not read
+    passwords, cookies, or your browsing history. Text is only read on pages where translation is
+    active — you can switch it off globally or per site at any time.
+  </p>
+
+  <h2>2. Where it goes</h2>
+  <p>
+    Nowhere except the address you configure. The extension sends the text it needs translated to an
+    OpenAI-compatible endpoint stored in your settings, which by default is
+    <code>http://127.0.0.1:8888/v1</code> — a server on your own machine (for example Unsloth
+    Desktop, Ollama, LM Studio or llama.cpp). That request is a normal HTTP call to that address,
+    carrying the page text and nothing else.
+  </p>
+  <p>
+    If you point the endpoint at a machine other than your own, page text leaves your computer and
+    is handled under that server's terms. That is your choice and your configuration; the extension
+    has no other destination and no way to send data anywhere else.
+  </p>
+
+  <h2>3. What is stored</h2>
+  <p>Two things, both in this browser profile's local extension storage (<code>chrome.storage.local</code>):</p>
+  <ul>
+    <li>
+      <strong>Translation cache</strong> — source sentences paired with their translations, so the
+      same text is not re-sent to the model. Capped at 4,000 entries, cleared with
+      <em>Clear cache</em> in the popup.
+    </li>
+    <li>
+      <strong>Settings</strong> — endpoint URL, model name, API key if you supplied one, display mode,
+      target language, batch size, timeout, and the list of sites you disabled.
+    </li>
+  </ul>
+  <p>
+    All of it stays on your device. Nothing is synced, uploaded, or shared, and no analytics, crash
+    reporting or advertising code is present in the extension.
+  </p>
+
+  <hr />
+  <p class="muted">
+    Questions about this policy: the project's issue tracker is the contact point. Changes will be
+    published on this page, and the "last updated" date above will change accordingly.
+  </p>
+</body>
+</html>

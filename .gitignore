@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+
+# local test artifacts
+shot*.png
+final*.png
+chk.png
+pop2.png
+.DS_Store

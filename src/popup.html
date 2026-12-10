@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="popup.css" />
+  <title>Nihongo Jouzu</title>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="logo">訳</span>
+      <div>
+        <h1>Nihongo Jouzu</h1>
+        <p class="sub">JA · ZH · KO → <span id="targetLabel">English</span></p>
+      </div>
+    </div>
+    <span id="dot" class="dot" title="Server status"></span>
+  </header>
+
+  <button id="toggle" class="primary">
+    <span id="toggleLabel">Translate this page</span>
+  </button>
+
+  <div class="row">
+    <label class="check block">
+      <input id="visibleOnly" type="checkbox" />
+      <span>Visible area only (recommended on catalog / infinite-scroll pages)</span>
+    </label>
+    <label class="check block">
+      <input id="keepOriginal" type="checkbox" />
+      <span>Keep original text (show translations as captions)</span>
+    </label>
+  </div>
+
+  <div class="row two">
+    <label class="field">
+      <span>Target</span>
+      <select id="target">
+        <option value="English">English</option>
+        <option value="Simplified Chinese">简体中文</option>
+        <option value="Japanese">日本語</option>
+        <option value="Korean">한국어</option>
+      </select>
+    </label>
+    <label class="field">
+      <span>Model</span>
+      <select id="model"><option value="">(auto)</option></select>
+    </label>
+  </div>
+
+  <p id="status" class="status">—</p>
+
+  <div id="setup" class="setup" hidden>
+    <p id="setupText"></p>
+    <div class="row two">
+      <button id="openSetup" class="ghost">Setup guide</button>
+      <button id="redetect" class="ghost">Find my server</button>
+    </div>
+  </div>
+
+  <details id="conn">
+    <summary>Connection settings</summary>
+    <label class="field block">
+      <span>Endpoint (OpenAI-compatible)</span>
+      <input id="endpoint" type="text" spellcheck="false" placeholder="http://127.0.0.1:8888/v1" />
+    </label>
+    <label class="field block">
+      <span>API key (optional)</span>
+      <input id="apiKey" type="password" spellcheck="false" placeholder="leave empty for local servers" />
+    </label>
+    <div class="row two tight">
+      <label class="field">
+        <span>Batch size (chars)</span>
+        <input id="maxChars" type="number" min="200" max="8000" step="100" />
+      </label>
+      <label class="field">
+        <span>Timeout (s)</span>
+        <input id="timeoutSec" type="number" min="10" max="900" step="10" />
+      </label>
+    </div>
+    <label class="check block">
+      <input id="disableThinking" type="checkbox" />
+      <span>Disable model thinking (Qwen3 / Unsloth)</span>
+    </label>
+    <div class="row actions">
+      <button id="test" class="ghost">Test / load models</button>
+      <button id="probe" class="ghost">Test model</button>
+      <button id="clearCache" class="ghost">Clear cache</button>
+    </div>
+    <p id="connMsg" class="hint"></p>
+    <pre id="raw"></pre>
+  </details>
+
+  <footer>
+    <label class="check">
+      <input id="siteOff" type="checkbox" />
+      <span>Disabled on this site</span>
+    </label>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

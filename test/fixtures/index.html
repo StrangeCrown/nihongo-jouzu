@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>翻訳テスト</title>
+<style>
+  body { font: 16px/1.7 system-ui, sans-serif; max-width: 44em; margin: 3em auto; }
+  .row { display: flex; align-items: center; gap: .5em; padding: .5em 0; }
+  .badge { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+           border-left: 2px solid #888; padding-left: 6px; height: 20px; }
+  input[type=checkbox] { inline-size: 18px; block-size: 18px; }
+</style>
+</head>
+<body>
+  <h1>基本的な注意事項</h1>
+  <p>このページには翻訳すべきテキストが含まれています。ここを英語に変換できるか確認してください。</p>
+  <p>次の段落も日本語で書かれています。固有名詞や数字はそのまま残るはずです。2026年12月3日。</p>
+  <ul>
+    <li>利用規約に同意した上でご利用ください。</li>
+    <li>個人情報の取り扱いには十分ご注意ください。</li>
+    <li>不明な点はサポートまでお問い合わせください。</li>
+  </ul>
+
+  <!-- single-line row: must be swapped in place, never given a block -->
+  <div class="badge"><span>猫がすごく可愛いと思いませんか？</span></div>
+
+  <div class="row">
+    <input type="checkbox" id="agree">
+    <label for="agree">同意する</label>
+  </div>
+  <button id="go">送信する</button>
+</body>
+</html>

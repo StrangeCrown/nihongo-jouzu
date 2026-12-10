@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>single-line containers</title>
+<style>
+  body { font: 14px system-ui, sans-serif; background: #313338; color: #dbdee1; margin: 0; padding: 16px; }
+  .msg { display: flex; gap: 12px; padding: 6px 0; max-width: 780px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #5865f2; flex: none; }
+  .body { flex: 1; min-width: 0; }
+  .name { font-weight: 600; color: #f2f3f5; }
+  .content { white-space: pre-wrap; word-wrap: break-word; }
+  /* reply preview: one line, ellipsised, fixed height */
+  .reply { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding-left: 6px;
+           border-left: 2px solid #4e5058; font-size: 13px; color: #b5bac1;
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 20px; }
+  .reply .text { overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+  <div class="msg">
+    <div class="avatar"></div>
+    <div class="body">
+      <div class="reply"><span class="name">@jakes</span><span class="text">猫がすごく可愛いと思いませんか？</span></div>
+      <div class="head"><span class="name">hoshimaru</span></div>
+      <div class="content">一番いいのは、自分自身が魅力的だと思う作品を作ることです。骸骨には確かに不気味な一面もありますが、展示としては可愛いと思います！</div>
+    </div>
+  </div>
+</body>
+</html>

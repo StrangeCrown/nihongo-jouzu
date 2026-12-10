@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Nihongo Jouzu — setup</title>
+  <link rel="stylesheet" href="welcome.css" />
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">訳</div>
+    <div>
+      <h1>Nihongo Jouzu</h1>
+      <p class="tag">Japanese, Chinese and Korean pages — in English.</p>
+    </div>
+  </header>
+
+  <p class="lead">
+    This extension doesn't send your text to anyone. It asks a language model running on
+    <strong>your own computer</strong> to translate it. One-time setup: start a local model server,
+    point the extension at it, done.
+  </p>
+
+  <!-- recommended path -->
+  <section class="card rec">
+    <div class="rec-head">
+      <span class="badge">Recommended</span>
+      <h2>Unsloth Desktop + PLaMo Translate</h2>
+    </div>
+    <p>
+      <a href="https://unsloth.ai/" target="_blank" rel="noreferrer">Unsloth Desktop</a> runs a model
+      locally and exposes an OpenAI-compatible server. Load a translation model and start the server
+      — the extension will find it automatically.
+    </p>
+    <ul>
+      <li><strong>Model:</strong> PLaMo Translate (8B) — a Japanese↔English translation model, or any 8B instruct model you prefer.</li>
+      <li><strong>Hardware:</strong> 8 GB VRAM or more for comfortable speed. 6 GB works with a smaller quant; CPU-only works too, just slowly.</li>
+      <li><strong>Server:</strong> Unsloth Desktop listens on <code>http://127.0.0.1:8888</code>. If you enabled an API key, paste it in the extension settings.</li>
+    </ul>
+    <div class="row">
+      <button id="detect" class="primary">Find my server</button>
+      <a class="ghost" href="https://unsloth.ai/" target="_blank" rel="noreferrer">Get Unsloth Desktop</a>
+    </div>
+  </section>
+
+  <!-- alternatives -->
+  <details class="card">
+    <summary>Use a different local server</summary>
+    <p>Any OpenAI-compatible endpoint works. Common defaults:</p>
+    <table>
+      <tr><td>Unsloth Desktop</td><td><code>http://127.0.0.1:8888/v1</code></td></tr>
+      <tr><td>Ollama</td><td><code>http://127.0.0.1:11434/v1</code></td></tr>
+      <tr><td>LM Studio</td><td><code>http://127.0.0.1:1234/v1</code></td></tr>
+      <tr><td>llama.cpp</td><td><code>http://127.0.0.1:8080/v1</code></td></tr>
+    </table>
+    <p class="muted">
+      Using Ollama? Start it with <code>OLLAMA_ORIGINS=chrome-extension://*</code> so it accepts
+      requests from the extension.
+    </p>
+  </details>
+
+  <!-- status -->
+  <section class="card">
+    <h2>Status</h2>
+    <ol class="steps">
+      <li id="step-server"><span class="dot"></span><span class="txt">Waiting for a local server…</span></li>
+      <li id="step-model"><span class="dot"></span><span class="txt">Waiting to check the model…</span></li>
+      <li id="step-test"><span class="dot"></span><span class="txt">Not tested yet</span></li>
+    </ol>
+    <div class="row">
+      <button id="test" class="primary">Test translation</button>
+      <button id="openPopup" class="ghost">Open settings</button>
+    </div>
+    <pre id="log" class="log" hidden></pre>
+  </section>
+
+  <footer>
+    <p>
+      <strong>Privacy:</strong> page text is sent only to the server address you configure — by
+      default <code>127.0.0.1</code>, i.e. your own machine. Translations are cached locally so the
+      same sentence isn't re-sent. <a href="privacy.html" target="_blank">Read the full policy</a>.
+    </p>
+    <p class="muted">
+      You can change the endpoint, model, display mode and timeouts any time from the toolbar popup.
+    </p>
+  </footer>
+</main>
+<script src="welcome.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "nihongo-jouzu",
+  "version": "1.4.1",
+  "private": true,
+  "description": "Browser extension: translate Japanese/Chinese/Korean pages to English with a locally hosted model",
+  "type": "commonjs",
+  "scripts": {
+    "build": "node tools/build.js",
+    "test:dom": "node tools/test_dom.js",
+    "test:protocol": "node tools/test_protocol.js",
+    "test:popup": "node tools/test_popup.js",
+    "test:models": "node tools/test_model_switch.js",
+    "test:pipeline": "node tools/test_pipeline.js",
+    "test:browser": "node tools/test_browser.js",
+    "fixtures": "node tools/serve.js 8899",
+    "mock": "node tools/mock-server.js 8877",
+    "icons": "python tools/make_icons.py"
+  },
+  "devDependencies": {
+    "jsdom": "^31.0.1"
+  }
+}

@@ -1,0 +1,36 @@
+/* Injected translation styling. Deliberately inherits page typography. */
+.llmt-tr.llmt-block {
+  display: block;
+  margin: 0.25em 0 0.5em;
+  padding: 0.1em 0 0.1em 0.65em;
+  border-left: 2px solid rgba(64, 158, 120, 0.55);
+  color: inherit;
+  opacity: 0.92;
+  font-size: 0.95em;
+  line-height: 1.5;
+  text-align: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: break-word;
+  max-width: 100%;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Replace mode: the translation stands in for the original, so no decoration */
+.llmt-tr.llmt-block.llmt-replaced {
+  border-left: 0;
+  padding-left: 0;
+  margin-top: 0;
+  opacity: 1;
+}
+
+/* Replace mode: keep the original in the DOM but out of sight */
+.llmt-orig {
+  display: none !important;
+}
+
+@media (prefers-color-scheme: dark) {
+  .llmt-tr.llmt-block { border-left-color: rgba(110, 200, 160, 0.5); }
+}
