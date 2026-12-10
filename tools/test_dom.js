@@ -233,7 +233,7 @@ const check = (cond, label) => {
   msg.textContent = '新しいメッセージです。';
   await wait(2200);
   check(!msg.textContent.includes('一致しました'), 'stale translation removed after re-render');
-  check(msg.textContent.includes('[EN] 新しいメッセージです。'), 're-rendered text is translated: ' + JSON.stringify(msg.innerText));
+  check(msg.textContent.includes('[EN] 新しいメッセージです。'), 're-rendered text is translated: ' + JSON.stringify(msg.textContent));
 
   // and the count still reflects reality (no negative / runaway numbers)
   const st = await new Promise((r) => dyn.msgListener({ type: 'getStats' }, {}, r));

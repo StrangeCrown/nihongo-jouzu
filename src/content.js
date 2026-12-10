@@ -35,6 +35,15 @@
     'table-header-group', 'table-footer-group', 'inline-table'
   ]);
 
+  /** Message rows in the chat feeds we care about. */
+  const CHAT_ROW_SELECTORS = [
+    '[data-a-target="chat-line-message-body"]',       // Twitch
+    '[data-a-target="chat-message-text"]',
+    '[id^="message-content-"]',                       // Discord
+    'yt-live-chat-text-message-renderer #message',    // YouTube live chat
+    'yt-live-chat-paid-message-renderer #message'
+  ];
+
   const MAX_RETRIES = 2;        // per distinct string, before we stop asking
   const MAX_QUEUE_ITEMS = 140;  // hard cap on queued+backlog segments
   const VIEWPORT_MARGIN = 600;  // px of lead time before text scrolls in
@@ -50,6 +59,7 @@
     deferredScan: false,      // a scan was skipped because the queue was saturated
     cooldown: new WeakMap(),  // element -> timestamp before which it is skipped
     invalCount: new WeakMap(), // element -> how many times its translation was invalidated
+    wobble: new WeakMap(),     // element -> {n, at}: framework re-renders we had to undo
     scrollTimer: null,
     firstScheduleAt: 0,
     nodeOwner: new WeakMap(), // translated text node -> its record
@@ -301,6 +311,7 @@
     walkScope(root || document.body);
 
     const units = [];
+    let pos = 0;
     for (const g of groups.values()) {
       // block already carries a translation (e.g. a stray new text node)
       if (state.units.has(g.el)) continue;
@@ -316,7 +327,8 @@
       }
       const text = joinFragments(g.parts);
       if (!text || !isCJKText(text)) continue;
-      units.push({ kind: 'unit', el: g.el, nodes: g.nodes, text });
+      units.push({ kind: 'unit', el: g.el, nodes: g.nodes, text, pos, chat: isChatRow(g.el) });
+      pos++;
     }
     return units;
   }
@@ -389,11 +401,48 @@
     return !!(lh && h && h <= lh * 1.6);
   }
 
+  /**
+   * Is this block a line of live chat? Chat scrolls fast and is read in the
+   * present tense, so it gets translated before the rest of the page, newest
+   * line first.
+   */
+  function isChatRow(el) {
+    for (const sel of CHAT_ROW_SELECTORS) {
+      try {
+        if (el.closest(sel)) return true;
+      } catch (e) {
+        /* selector not supported */
+      }
+    }
+
+    // Generic fallback: inside a scrolling feed that announces itself as one.
+    let node = el;
+    for (let depth = 0; node && node !== document.body && depth < 8; depth++) {
+      const cls = typeof node.className === 'string' ? node.className : '';
+      const hinted =
+        node.getAttribute?.('role') === 'log' ||
+        !!node.getAttribute?.('aria-live') ||
+        /chat|message|scroller/i.test(cls);
+      if (hinted) {
+        const cs = getComputedStyle(node);
+        const scrolls =
+          /auto|scroll/.test(cs.overflowY || '') && node.scrollHeight > node.clientHeight + 4;
+        if (scrolls && node.children.length >= 3) return true;
+      }
+      node = node.parentElement;
+    }
+    return false;
+  }
+
   function applyUnit(item, translated) {
     const el = item.el;
     if (!el.isConnected || !translated) return;
     ensureShadowStyles(el);
     const record = { el, translationEl: null, wrappers: [], attrs: null, nodes: item.nodes || [] };
+
+    record.source = item.text || '';
+    record.applied = translated;
+    record.item = item;
 
     // Tight, single-line rows get an in-place text swap: no wrapper, no block,
     // so ellipsis/nowrap behave exactly as before and nothing reflows.
@@ -490,6 +539,182 @@
       state.invalCount.delete(el);
     }
     report();
+  }
+
+  /* ---------------------------------------------------------------- */
+  /* the page re-rendering text we already translated                  */
+  /* ---------------------------------------------------------------- */
+
+  const REWRITE_WINDOW_MS = 10000;
+  // Re-applying costs nothing (no request, no queue), so the brake only fires
+  // when the framework re-renders faster than ~6x/s and we are clearly losing.
+  const REWRITE_LIMIT = 60;
+  const FIGHT_COOLDOWN_MS = 5 * 60 * 1000;
+
+  function nodesText(rec) {
+    return (rec.nodes || []).map((n) => n.nodeValue || '').join('');
+  }
+
+  /**
+   * The page's own text under an element right now, ignoring our translation
+   * block. The recorded nodes cannot be used for this: a re-render replaces
+   * them, so their values describe text that is no longer on screen.
+   */
+  function pageTextUnder(el) {
+    try {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          if (node.parentElement?.closest?.('.llmt-tr')) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      let out = '';
+      let n;
+      while ((n = walker.nextNode())) out += n.nodeValue;
+      return out.replace(/\s+/g, ' ').trim();
+    } catch (e) {
+      return '';
+    }
+  }
+
+  /**
+   * What did the page just do to a block we translated?
+   *
+   *  'ok'       our translation is still in place — nothing to do
+   *  'reapply'  the framework re-rendered the ORIGINAL text over our swap
+   *             (Polymer/React re-render). Put the translation back from the
+   *             record: no request, no visible revert, no queue churn.
+   *  'changed'  the text really is different — retranslate it.
+   */
+  function classifyRewrite(rec) {
+    if (!rec.el.isConnected) return 'changed';
+    const applied = (rec.applied || '').trim();
+    const source = (rec.source || '').trim();
+    const now = pageTextUnder(rec.el);
+
+    if (rec.inline && rec.inline.length) {
+      if (now === applied) return 'ok';
+      if (now === source) return 'reapply';
+      return 'changed';
+    }
+
+    const domOk =
+      !!rec.translationEl?.isConnected && (rec.wrappers || []).every((w) => w.isConnected);
+    if (now === source) return domOk ? 'ok' : 'reapply';
+    return 'changed';
+  }
+
+  /** Live text nodes of an anchor right now (ours excluded). */
+  function currentTextNodes(el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (state.nodeOwner.has(node)) return NodeFilter.FILTER_ACCEPT;
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        if (node.parentElement?.closest?.('.llmt-tr, .llmt-orig')) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    return nodes;
+  }
+
+  /**
+   * Put our translation back without asking the model again.
+   *
+   * The nodes must be re-derived: a framework that re-renders by assigning
+   * textContent replaces the text node entirely, so the nodes we recorded are
+   * detached and writing to them is invisible.
+   */
+  function reapplyRecord(rec) {
+    if (!rec.applied) return;
+    withObserverPaused(() => {
+      try {
+        // undo whatever is left of the previous rendering
+        rec.translationEl?.remove();
+        for (const wrapper of rec.wrappers || []) {
+          if (!wrapper.isConnected) continue;
+          while (wrapper.firstChild) wrapper.parentNode.insertBefore(wrapper.firstChild, wrapper);
+          wrapper.remove();
+        }
+        rec.wrappers = [];
+
+        const nodes = currentTextNodes(rec.el);
+        if (!nodes.length) return;
+
+        if (isSingleLine(rec.el)) {
+          // capture the originals before overwriting them
+          const inline = nodes.map((n) => [n, n.nodeValue]);
+          nodes[0].nodeValue = rec.applied;
+          for (const n of nodes.slice(1)) n.nodeValue = '';
+          const fresh = {
+            el: rec.el,
+            translationEl: null,
+            wrappers: [],
+            attrs: null,
+            nodes,
+            inline,
+            source: rec.source,
+            applied: rec.applied,
+            item: rec.item
+          };
+          state.units.set(rec.el, fresh);
+          for (const n of nodes) state.nodeOwner.set(n, fresh);
+          return;
+        }
+
+        state.units.delete(rec.el);
+        state.translated = Math.max(0, state.translated - 1);
+        applyUnit(
+          {
+            kind: 'unit',
+            el: rec.el,
+            nodes,
+            text: rec.source,
+            pos: rec.item?.pos,
+            chat: rec.item?.chat
+          },
+          rec.applied
+        );
+      } catch (e) {
+        /* the element went away mid-write */
+      }
+    });
+  }
+
+  /**
+   * Returns 'ok' | 'reapply' | 'changed'. Only 'changed' needs a rescan.
+   */
+  function handleRewrite(el) {
+    const rec = state.units.get(el);
+    if (!rec) return 'ok';
+
+    const kind = classifyRewrite(rec);
+    if (kind === 'ok') return 'ok';
+
+    if (kind === 'reapply') {
+      // Sites like YouTube re-render the same node over and over. Re-applying
+      // costs nothing, but if it keeps happening we are fighting the framework
+      // for the element: leave its own text alone for a while.
+      const w = state.wobble.get(el) || { n: 0, at: 0 };
+      const now = Date.now();
+      w.n = now - w.at < REWRITE_WINDOW_MS ? w.n + 1 : 1;
+      w.at = now;
+      state.wobble.set(el, w);
+
+      if (w.n > REWRITE_LIMIT) {
+        state.wobble.delete(el);
+        state.cooldown.set(el, Date.now() + FIGHT_COOLDOWN_MS);
+        invalidateEl(el);
+        return 'changed';
+      }
+      reapplyRecord(rec);
+      return 'reapply';
+    }
+
+    invalidateEl(el);
+    return 'changed';
   }
 
   function restoreAll() {
@@ -680,8 +905,32 @@
       state.inflight.add(it.text);
     }
 
+    // Chat first, newest first; everything else in document order. Chat is
+    // short, arrives continuously and is read in the present tense, so waiting
+    // behind a page of prose makes it useless by the time it is translated.
+    if (s.priorityChat !== false) {
+      items.sort((a, b) => {
+        const ac = a.chat ? 1 : 0;
+        const bc = b.chat ? 1 : 0;
+        if (ac !== bc) return bc - ac;
+        const ap = Number.isFinite(a.pos) ? a.pos : Number.MAX_SAFE_INTEGER;
+        const bp = Number.isFinite(b.pos) ? b.pos : Number.MAX_SAFE_INTEGER;
+        // newest chat line is last in the DOM, so it sorts first
+        return ac ? bp - ap : ap - bp;
+      });
+    }
+
+    const chunks = chunkItems(items, s.maxChars, s.maxSegments);
+    const chatChunks = chunks.filter((c) => c[0]?.chat);
+    const pageChunks = chunks.filter((c) => !c[0]?.chat);
+
+    // Chat jumps the queue: a line posted now should not wait behind the page.
+    if (chatChunks.length) {
+      state.queue.unshift(...chatChunks.map((c) => ({ items: c, tries: 0 })));
+    }
+
     let live = liveQueued();
-    for (const chunk of chunkItems(items, s.maxChars, s.maxSegments)) {
+    for (const chunk of pageChunks) {
       if (live + chunk.length > MAX_QUEUE_ITEMS) {
         state.backlog.push(...chunk); // hold instead of dropping; pumped as space frees
       } else {
@@ -814,17 +1063,21 @@
           if (changed.length && changed.every(isOurNode)) continue;
         }
 
-        // The page changed a block we translated (validation text flipping from
-        // "does not match" to "matches", counters, live timelines). The English
-        // we injected is now stale — undo it and let the rescan re-translate.
+        // The page touched a block we translated. That is either a genuine
+        // change (validation text flipping from "does not match" to "matches",
+        // counters, live timelines) or a framework re-rendering the original
+        // text over our translation — which must not become a request loop.
         const owner =
           translatedAncestor(m.target) ||
           (m.type === 'characterData' && state.nodeOwner.has(m.target)
             ? state.nodeOwner.get(m.target)?.el || null
             : null);
-        if (owner) invalidateEl(owner);
 
-        dirty = true;
+        if (owner) {
+          if (handleRewrite(owner) === 'changed') dirty = true;
+        } else {
+          dirty = true;
+        }
       }
       if (dirty) scheduleScan(document.body);
     });
@@ -1234,7 +1487,7 @@
   /* ---------------------------------------------------------------- */
 
   const DEFAULT_FALLBACK = {
-    enabled: true, mode: 'replace', target: 'English', visibleOnly: true,
+    enabled: true, mode: 'replace', target: 'English', visibleOnly: true, priorityChat: true,
     maxChars: 1600, maxSegments: 32, disabledSites: [],
     composeEnabled: false, composeTarget: 'auto', composeSend: true, composeAllSites: false
   };

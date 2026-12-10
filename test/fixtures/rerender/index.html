@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>re-render title</title>
+<style>
+  body { font: 15px/1.6 system-ui, sans-serif; max-width: 40em; margin: 40px auto; }
+  h1 { font-size: 20px; }
+</style>
+</head>
+<body>
+  <h1 id="title"><yt-formatted-string id="t" class="style-scope">猫の動画を作りました</yt-formatted-string></h1>
+  <p>この段落は普通に翻訳されるはずです。ここは一度だけ翻訳されます。</p>
+
+  <script>
+    // YouTube's Polymer components re-set the same text on every property
+    // change; the value never differs from what the page already shows.
+    const t = document.getElementById('t');
+    const ORIGINAL = t.textContent;
+    window.__renders = 0;
+    setInterval(() => {
+      t.textContent = ORIGINAL;   // framework re-render: same source text
+      window.__renders++;
+    }, 250);
+  </script>
+</body>
+</html>

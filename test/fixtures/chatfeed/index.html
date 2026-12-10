@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>chat feed</title>
+<style>
+  body { font: 14px/1.6 system-ui, sans-serif; margin: 0; padding: 20px; display: flex; gap: 24px; }
+  #feed { width: 320px; height: 240px; overflow-y: auto; border: 1px solid #ccc;
+          border-radius: 8px; padding: 8px; }
+  .line { padding: 4px 6px; margin-bottom: 4px; background: #f4f4f4; border-radius: 4px; }
+  main { flex: 1; max-width: 34em; }
+</style>
+</head>
+<body>
+  <div id="feed" role="log" aria-live="polite">
+    <div class="line" data-a-target="chat-line-message-body">最初のメッセージです。</div>
+    <div class="line" data-a-target="chat-line-message-body">二番目のメッセージです。</div>
+    <div class="line" data-a-target="chat-line-message-body">三番目のメッセージです。</div>
+  </div>
+
+  <main>
+    <h1>ページの見出し</h1>
+    <p>ここは本文の段落です。チャットより優先度が低いことを確認するための文章です。</p>
+    <p>二つ目の段落も日本語で書かれています。こちらも後回しになるはずです。</p>
+  </main>
+</body>
+</html>

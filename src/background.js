@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   enabled: true,
   disabledSites: [],    // origins where the user turned it off
   visibleOnly: true,    // only translate content near the viewport (catalog pages)
+  priorityChat: true,   // translate live-chat rows first, newest line first
   maxChars: 1200,       // characters of source text per request
   maxSegments: 24,      // segments per request
   temperature: 0.2,

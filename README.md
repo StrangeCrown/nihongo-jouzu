@@ -67,6 +67,7 @@ Endpoint formats accepted: `http://127.0.0.1:8888/v1` or `http://127.0.0.1:8888`
 | Disable a site | Check **Disabled on this site** in the popup |
 | Captions | Check **Keep original text** to keep the source and put translations underneath; leave it off (default) for English only |
 | Retry misses | **Translate now** re-scans; finished blocks are skipped |
+| Chat first | On by default: live-chat rows are translated before page text, newest line first |
 | **Chat composer** | Turn on *Translate my message when I press Enter* — see below |
 
 Pages with JA/ZH/KO content translate automatically on load once enabled. Dynamically
@@ -89,6 +90,30 @@ that merely quotes Japanese terms — "the concept of 侘寂 …" — is left co
 Japanese sentence quoting an English title ("「The Last of Us」をプレイした") is still translated,
 because the Latin/CJK comparison is by character count, not word count. Short standalone labels
 (保存 / 東京 / 次へ) are always translated.
+
+**Pages that rewrite their own text do not cause a flip-flop.** YouTube (Polymer), Twitch and
+Discord re-render the same node over and over — often with text identical to what is already
+there. Every such write reaches the MutationObserver, and treating each one as "the page changed"
+produced the classic English → Japanese → English churn, with a fresh model request each time.
+Each rewrite is now classified before anything happens:
+
+| What the page did | Action |
+|---|---|
+| re-rendered the same source text over our translation | put the translation back from the record — no request, no queue, no revert |
+| wrote genuinely different text (form error, counter, live timeline) | drop the translation and retranslate |
+| our translation is still intact | nothing |
+
+The nodes are re-derived on re-apply, because a framework that assigns `textContent` replaces the
+text node — writing to the recorded node is invisible. A brake still exists for elements that
+re-render faster than ~6×/s, where we are clearly losing: those are left to the site for five
+minutes instead of being fought forever.
+
+**Chat is translated first.** Live-chat rows are recognised by their host markup (Twitch
+`chat-line-message-body`, Discord `message-content-*`, YouTube live-chat renderers) or by being
+inside a scrolling feed that declares itself one (`role="log"`, `aria-live`, chat/message classes).
+Those rows jump the queue — in front of page prose already waiting — and are ordered newest line
+first, since an old chat line translated late is worthless. Turn it off with *Chat messages first*
+in the popup.
 
 Two more guards: English input that comes back in Japanese/Chinese/Korean is rejected with a
 "check the Target setting" error rather than written into the page, and the popup status shows the
@@ -276,6 +301,10 @@ npm run test:models                       # model switching resets parked text
 
 # 6. real browser: loads the unpacked extension in headless Chrome/Edge
 npm run test:browser                      # LLMT_BROWSER optional, auto-detected
+
+# 7. chat ordering + re-render stability (needs the mock, which records requests)
+npm run mock &
+LLMT_ENDPOINT=http://127.0.0.1:8877/v1 npm run test:priority
 
 LLMT_ENDPOINT=http://127.0.0.1:8877/v1 npm run test:browser   # against the mock
 

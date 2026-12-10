@@ -13,6 +13,7 @@ const DEFAULTS = {
   maxChars: 1600,
   timeoutSec: 180,
   visibleOnly: true,
+  priorityChat: true,
   composeEnabled: false,
   composeTarget: 'auto',
   composeSend: true,
@@ -115,6 +116,7 @@ function render() {
 
   $('keepOriginal').checked = settings.mode === 'bilingual';
   $('visibleOnly').checked = settings.visibleOnly !== false;
+  $('priorityChat').checked = settings.priorityChat !== false;
 
   $('composeEnabled').checked = !!settings.composeEnabled;
   $('composeTarget').value = settings.composeTarget || 'auto';

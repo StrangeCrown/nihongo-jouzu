@@ -21,7 +21,9 @@ const [exe] = cfg.browserArgs(process.argv.slice(2));
 const endpoint = cfg.endpoint;
 const model = cfg.model;
 const FIXTURE = process.env.LLMT_FIXTURE || 'http://127.0.0.1:8899/chat/index.html';
-const port = 9235;
+// Random port: a leaked browser from an earlier run must never be mistaken
+// for this one (it would answer CDP with stale extension state).
+const port = 9235 + Math.floor(Math.random() * 400);
 const extDir = path.resolve(__dirname, '..');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -274,7 +276,17 @@ class CDP {
 
   if (exceptions.length) check(false, 'page threw exceptions: ' + exceptions.join(' | '));
 
-  browser.kill();
+  if (process.platform === 'win32') {
+    try {
+      require('child_process').execFileSync('taskkill', ['/PID', String(browser.pid), '/T', '/F'], {
+        stdio: 'ignore'
+      });
+    } catch (e) {
+      /* already gone */
+    }
+  } else {
+    browser.kill();
+  }
   console.log(fails.length ? '\nFAILURES:\n- ' + fails.join('\n- ') : '\nCOMPOSER TEST PASSED');
   process.exit(fails.length ? 1 : 0);
 })();
