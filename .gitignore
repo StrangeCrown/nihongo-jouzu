@@ -8,3 +8,6 @@ final*.png
 chk.png
 pop2.png
 .DS_Store
+
+# release notes are generated per tag, not tracked
+.release-notes.md
