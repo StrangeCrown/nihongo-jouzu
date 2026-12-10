@@ -12,7 +12,11 @@ const DEFAULTS = {
   disabledSites: [],
   maxChars: 1600,
   timeoutSec: 180,
-  visibleOnly: true
+  visibleOnly: true,
+  composeEnabled: false,
+  composeTarget: 'auto',
+  composeSend: true,
+  composeAllSites: false
 };
 
 const CANDIDATES = [
@@ -111,6 +115,12 @@ function render() {
 
   $('keepOriginal').checked = settings.mode === 'bilingual';
   $('visibleOnly').checked = settings.visibleOnly !== false;
+
+  $('composeEnabled').checked = !!settings.composeEnabled;
+  $('composeTarget').value = settings.composeTarget || 'auto';
+  $('composeSend').checked = settings.composeSend !== false;
+  $('composeAllSites').checked = !!settings.composeAllSites;
+  $('chatBox').open = !!settings.composeEnabled;
 
   const sel = $('model');
   if (![...sel.options].some((o) => o.value === (settings.model || ''))) {
@@ -359,6 +369,22 @@ $('siteOff').addEventListener('change', async (e) => {
   await save({ disabledSites: [...list] });
   await tabMessage({ type: 'setEnabled', enabled: !e.target.checked && settings.enabled });
   setTimeout(refreshTabState, 300);
+});
+
+for (const [id, key] of [
+  ['composeEnabled', 'composeEnabled'],
+  ['composeSend', 'composeSend'],
+  ['composeAllSites', 'composeAllSites']
+]) {
+  $(id).addEventListener('change', async (e) => {
+    await save({ [key]: e.target.checked });
+    // the content script re-renders its chip from the storage event
+    await tabMessage({ type: 'getStats' }).catch(() => {});
+  });
+}
+
+$('composeTarget').addEventListener('change', async (e) => {
+  await save({ composeTarget: e.target.value });
 });
 
 $('disableThinking').addEventListener('change', async (e) => {

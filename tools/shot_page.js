@@ -67,7 +67,7 @@ class CDP {
   await swc.send('Runtime.enable');
   if (endpoint) {
     await swc.send('Runtime.evaluate', {
-      expression: `chrome.storage.local.set({settings:{endpoint:${JSON.stringify(endpoint)},model:${JSON.stringify(model || '')},mode:'replace',target:'English',enabled:true,disabledSites:[],visibleOnly:true,maxChars:1200,maxSegments:24,temperature:0.2,timeoutSec:180,disableThinking:true,extraBody:'',schemaVersion:'1.4.0'}})`,
+      expression: `chrome.storage.local.set({settings:{endpoint:${JSON.stringify(endpoint)},model:${JSON.stringify(model || '')},mode:'replace',target:'English',enabled:true,disabledSites:[],visibleOnly:true,maxChars:1200,maxSegments:24,temperature:0.2,timeoutSec:180,disableThinking:true,extraBody:'',composeEnabled:${process.env.LLMT_COMPOSE === '1'},composeTarget:'auto',composeSend:true,composeAllSites:false,schemaVersion:'1.5.0'}})`,
       awaitPromise: true
     });
   }

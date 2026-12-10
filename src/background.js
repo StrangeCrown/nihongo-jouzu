@@ -28,7 +28,13 @@ const DEFAULT_SETTINGS = {
   temperature: 0.2,
   timeoutSec: 180,
   disableThinking: true, // send enable_thinking:false (Qwen3 / Unsloth Studio)
-  extraBody: ''          // optional JSON merged into the request body
+  extraBody: '',         // optional JSON merged into the request body
+
+  // chat composer: translate outgoing messages before they are sent
+  composeEnabled: false,
+  composeTarget: 'auto',   // 'auto' (page language) | 'Japanese' | 'Chinese' | 'Korean'
+  composeSend: true,       // send immediately after translating
+  composeAllSites: false   // default: only the known chat hosts
 };
 
 const CJK_TEST = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]/;
@@ -638,6 +644,94 @@ function setBadge(tabId, stats) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* outgoing chat messages (English -> page language)                  */
+/* ------------------------------------------------------------------ */
+
+const CJK_SCRIPTS = [
+  { name: 'Japanese', re: /[\u3040-\u30ff]/ },
+  { name: 'Korean', re: /[\uac00-\ud7af\u1100-\u11ff]/ },
+  { name: 'Chinese', re: /[\u4e00-\u9fff]/ }
+];
+
+/** Which CJK language is this text in? null when it has none. */
+function detectScript(text) {
+  const s = String(text || '');
+  let best = null;
+  let bestCount = 0;
+  for (const { name, re } of CJK_SCRIPTS) {
+    const count = (s.match(new RegExp(re.source, 'g')) || []).length;
+    if (count > bestCount) {
+      best = name;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/** Strip the wrappers models like to add around a single translation. */
+function cleanSingle(text) {
+  let out = String(text || '').trim();
+  out = out.replace(/^```[a-z]*\s*/i, '').replace(/```$/, '').trim();
+  out = out.replace(/^\d+\.\s*/, '');                    // "1. ..."
+  out = out.replace(/^(translation|output)\s*:\s*/i, ''); // "Translation: ..."
+  if (/^["'“”「『].*["'“”」』]$/.test(out) && out.length > 2) {
+    out = out.slice(1, -1).trim();
+  }
+  return out.trim();
+}
+
+/**
+ * Translate one outgoing message into `target`. Uses the same numbered-line
+ * protocol as page translation because small models handle it far better than
+ * "reply with only the translation", then unwraps the numbering.
+ *
+ * Throws when the result is empty, still English, or in the wrong script: a
+ * silent fallback here would post the untranslated message to the chat.
+ */
+async function translateCompose(text, settings, target) {
+  const source = String(text || '').trim();
+  if (!source) throw new Error('empty message');
+  if (source.length > 2000) throw new Error('message too long to translate');
+
+  // nothing to do if it is already in the target language
+  if (detectScript(source) === target) return { text: source, unchanged: true };
+
+  const msg = await callChat(settings, {
+    messages: [
+      {
+        role: 'system',
+        content:
+          `You are a translation engine. Translate each numbered line into ${target}. ` +
+          'Rules:\n' +
+          `- Output exactly one line per input line, formatted "N. translation".\n` +
+          '- Translate the meaning, not word by word; keep it natural for a chat message.\n' +
+          '- Keep names, numbers, URLs, @mentions, emoji and code unchanged.\n' +
+          '- Never print the English text unchanged and never add notes or explanations.\n' +
+          `1. <translation of line 1>`
+      },
+      { role: 'user', content: `1. ${source.replace(/\s+/g, ' ').trim()}` }
+    ],
+    max_tokens: Math.min(2048, Math.max(256, source.length * 3))
+  });
+
+  const parsed = parseTranslations((msg.content || '').trim(), ['1']);
+  const raw = parsed.result['1'] || parsed.result[1] || '';
+  const out = cleanSingle(raw);
+
+  if (!out) throw new Error('the model returned nothing usable');
+  if (out === source) throw new Error('the model echoed the English text back');
+
+  const script = detectScript(out);
+  if (script !== target) {
+    // Accept a mixed result (names kept in Latin) only if it clearly switched.
+    if (!script) {
+      throw new Error(`the model did not answer in ${target}`);
+    }
+  }
+  return { text: out, unchanged: false };
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     try {
@@ -654,6 +748,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         case 'saveSettings': {
           const next = await saveSettings(msg.settings || {});
           sendResponse({ ok: true, settings: next });
+          break;
+        }
+        case 'translateCompose': {
+          const settings = await getSettings();
+          try {
+            const target = msg.target || settings.composeTarget;
+            const resolved =
+              !target || target === 'auto' ? detectScript(msg.pageHint) || 'Japanese' : target;
+            const out = await translateCompose(msg.text, settings, resolved);
+            sendResponse({ ok: true, ...out, target: resolved });
+          } catch (e) {
+            sendResponse({ ok: false, error: e.message });
+          }
           break;
         }
         case 'listModels': {

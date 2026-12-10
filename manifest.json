@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Nihongo Jouzu",
   "short_name": "Nihongo Jouzu",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Translates Japanese, Chinese and Korean text on any page into English, using a language model running on your own machine.",
   "permissions": [
     "storage",

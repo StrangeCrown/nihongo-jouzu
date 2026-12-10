@@ -48,6 +48,37 @@
     </label>
   </div>
 
+  <details id="chatBox">
+    <summary>Chat composer (send in the page's language)</summary>
+    <label class="check block">
+      <input id="composeEnabled" type="checkbox" />
+      <span>Translate my message when I press Enter</span>
+    </label>
+    <div class="row two tight">
+      <label class="field">
+        <span>Write in</span>
+        <select id="composeTarget">
+          <option value="auto">Same as the page</option>
+          <option value="Japanese">日本語</option>
+          <option value="Chinese">中文</option>
+          <option value="Korean">한국어</option>
+        </select>
+      </label>
+      <label class="check block">
+        <input id="composeSend" type="checkbox" />
+        <span>Send immediately</span>
+      </label>
+    </div>
+    <label class="check block">
+      <input id="composeAllSites" type="checkbox" />
+      <span>Also on other sites (default: Twitch, YouTube, Discord)</span>
+    </label>
+    <p class="hint">
+      English in, translation out. If the translation fails or comes back unchanged, the message
+      is <strong>not</strong> sent — it stays in the box with an error.
+    </p>
+  </details>
+
   <p id="status" class="status">—</p>
 
   <div id="setup" class="setup" hidden>

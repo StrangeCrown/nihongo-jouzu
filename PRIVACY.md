@@ -10,6 +10,10 @@ pages where translation is active. Scripts, styles, code blocks, form field valu
 and anything marked `translate="no"` / `.notranslate` are skipped. No passwords, cookies or browsing
 history.
 
+**One exception — the chat composer.** If you turn on *Translate my message when I press Enter*, the
+text in the chat box you are typing in is read at the moment you press Enter (nothing while typing,
+no other fields, no other tabs) and translated through the same endpoint. Off by default.
+
 ### 2. Where it goes
 
 Only to the OpenAI-compatible endpoint in your settings — by default `http://127.0.0.1:8888/v1`, a

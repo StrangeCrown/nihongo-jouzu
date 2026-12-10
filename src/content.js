@@ -952,18 +952,303 @@
     return true;
   });
 
+
+  /* ---------------------------------------------------------------- */
+  /* outgoing chat messages                                           */
+  /* ---------------------------------------------------------------- */
+
+  /** Chat hosts where Enter-to-send is the expected behaviour. */
+  const COMPOSE_SITES = [
+    { host: /(^|\.)twitch\.tv$/, send: '[data-a-target="chat-send-button"]' },
+    { host: /(^|\.)youtube\.com$/, send: '#submit-button button, ytd-commentbox #submit-button' },
+    { host: /(^|\.)discord\.com$/, send: null }
+  ];
+
+  const compose = {
+    busy: false,
+    passthroughUntil: 0,
+    chip: null,
+    label: '',
+    resolved: '' // last target the background actually used
+  };
+
+  function siteRule() {
+    return COMPOSE_SITES.find((s) => s.host.test(location.hostname)) || null;
+  }
+
+  function composeAllowed(settings) {
+    if (!settings?.composeEnabled) return false;
+    if (settings.disabledSites?.includes(location.origin)) return false;
+    return !!(siteRule() || settings.composeAllSites);
+  }
+
+  /** Focus can live inside a shadow root; document.activeElement stops at the host. */
+  function deepActiveElement(root = document) {
+    let active = root.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    return active;
+  }
+
+  function editableOf(el) {
+    let node = el;
+    while (node && node !== document.body) {
+      if (node.isContentEditable) return node;
+      const tag = node.tagName;
+      if (tag === 'TEXTAREA') return node;
+      if (tag === 'INPUT' && /^(text|search|url)$/i.test(node.type)) return node;
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  function readEditable(el) {
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return el.value || '';
+    return (el.innerText || el.textContent || '').replace(/\u200b/g, '');
+  }
+
+  /**
+   * Write into an editor the way a human would. Rich composers (Slate on
+   * Discord, Draft.js on Twitch, ContentEditable on YouTube) keep their own
+   * model: setting textContent leaves the editor believing it is empty, and the
+   * send handler then posts nothing. insertText goes through beforeinput, which
+   * every one of them listens to.
+   */
+  function setEditableText(el, text) {
+    el.focus();
+    if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
+      const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(proto.prototype, 'value').set;
+      setter.call(el, text);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    }
+
+    try {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      if (document.execCommand('insertText', false, text)) return true;
+    } catch (e) {
+      /* fall through */
+    }
+
+    el.textContent = text;
+    el.dispatchEvent(
+      new InputEvent('input', { bubbles: true, inputType: 'insertText', data: text })
+    );
+    return true;
+  }
+
+  /** Best guess at the language of the page the composer lives on. */
+  function pageLanguageHint() {
+    const lang = (document.documentElement.lang || '').toLowerCase();
+    if (lang.startsWith('ja')) return 'Japanese';
+    if (lang.startsWith('ko')) return 'Korean';
+    if (lang.startsWith('zh')) return 'Chinese';
+
+    const sample = (document.body?.innerText || '').slice(0, 4000);
+    const counts = {
+      Japanese: (sample.match(/[\u3040-\u30ff]/g) || []).length,
+      Korean: (sample.match(/[\uac00-\ud7af]/g) || []).length,
+      Chinese: (sample.match(/[\u4e00-\u9fff]/g) || []).length
+    };
+    const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    return best && best[1] > 0 ? best[0] : '';
+  }
+
+  async function translateOutgoing(text, settings) {
+    const target = settings.composeTarget === 'auto' ? '' : settings.composeTarget;
+    const res = await chrome.runtime.sendMessage({
+      type: 'translateCompose',
+      text,
+      target: target || 'auto',
+      pageHint: pageLanguageHint()
+    });
+    if (!res?.ok) throw new Error(res?.error || 'translation failed');
+    return res;
+  }
+
+  function showToast(text, isError) {
+    const existing = document.getElementById('llmt-toast');
+    existing?.remove();
+    const el = document.createElement('div');
+    el.id = 'llmt-toast';
+    el.textContent = text;
+    el.style.cssText = [
+      'position:fixed', 'right:20px', 'bottom:64px', 'z-index:2147483647',
+      'max-width:min(420px,80vw)', 'padding:10px 14px', 'border-radius:10px',
+      'font:13px/1.45 system-ui,sans-serif', 'box-shadow:0 6px 24px rgba(0,0,0,.35)',
+      'background:' + (isError ? '#7f1d1d' : '#14532d'),
+      'color:#fff', 'pointer-events:none', 'opacity:0', 'transition:opacity .18s ease',
+      'direction:ltr', 'text-align:left'
+    ].join(';');
+    document.body.appendChild(el);
+    requestAnimationFrame(() => (el.style.opacity = '1'));
+    setTimeout(() => {
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 250);
+    }, isError ? 5000 : 1600);
+  }
+
+  function renderChip() {
+    const allowed = composeAllowed(state.settings);
+    if (!allowed) {
+      compose.chip?.remove();
+      compose.chip = null;
+      return;
+    }
+
+    // 'auto' resolves to the page's language, and to Japanese when the page has
+    // no CJK text at all (English site, Japanese audience). Show whichever one
+    // the next Enter will actually use.
+    const target =
+      state.settings.composeTarget === 'auto'
+        ? compose.resolved || pageLanguageHint() || 'Japanese'
+        : state.settings.composeTarget;
+
+    const label =
+      'EN\u2192' +
+      ({ Japanese: 'JA', Chinese: 'ZH', Korean: 'KO' }[target] || target) +
+      (compose.busy ? ' \u22ef' : '');
+
+    if (!compose.chip) {
+      const chip = document.createElement('button');
+      chip.id = 'llmt-compose-chip';
+      chip.type = 'button';
+      chip.addEventListener('click', async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const s = await chrome.runtime.sendMessage({ type: 'getSettings' });
+        await chrome.runtime.sendMessage({
+          type: 'saveSettings',
+          settings: { composeEnabled: !s.settings.composeEnabled }
+        });
+      });
+      chip.style.cssText = [
+        'position:fixed', 'right:16px', 'bottom:16px', 'z-index:2147483647',
+        'font:600 11px/1 system-ui,sans-serif', 'letter-spacing:.02em',
+        'padding:7px 10px', 'border-radius:999px', 'cursor:pointer',
+        'border:1px solid rgba(255,255,255,.18)', 'color:#fff',
+        'background:rgba(17,24,39,.86)', 'backdrop-filter:blur(6px)',
+        'box-shadow:0 4px 14px rgba(0,0,0,.28)', 'opacity:.55',
+        'transition:opacity .15s ease', 'direction:ltr'
+      ].join(';');
+      chip.addEventListener('mouseenter', () => (chip.style.opacity = '1'));
+      chip.addEventListener('mouseleave', () => (chip.style.opacity = '0.55'));
+      document.body.appendChild(chip);
+      compose.chip = chip;
+    }
+
+    if (compose.label !== label) {
+      compose.chip.textContent = label;
+      compose.label = label;
+    }
+  }
+
+  async function runCompose(el, original, settings, rule) {
+    compose.busy = true;
+    renderChip();
+    try {
+      const res = await translateOutgoing(original, settings);
+      if (res.target) compose.resolved = res.target;
+      if (!res.text || res.unchanged) {
+        // already in the target language — sending as typed is correct
+        if (res.unchanged) {
+          compose.busy = false;
+          renderChip();
+          return;
+        }
+        throw new Error('empty translation');
+      }
+
+      setEditableText(el, res.text);
+      if (!settings.composeSend) {
+        showToast('Translated — press Enter again to send');
+        return;
+      }
+
+      // Give the editor a frame to accept the text before we ask it to send.
+      await new Promise((r) => setTimeout(r, 60));
+      compose.passthroughUntil = Date.now() + 1200;
+      el.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter', code: 'Enter', keyCode: 13, which: 13,
+          bubbles: true, cancelable: true
+        })
+      );
+
+      // Editors that ignore untrusted keys still expose a send button.
+      if (rule.send) {
+        setTimeout(() => {
+          const stillThere = readEditable(el).trim() === res.text.trim();
+          if (!stillThere) return;
+          const btn = document.querySelector(rule.send);
+          if (btn) btn.click();
+        }, 350);
+      }
+    } catch (err) {
+      // Never post the untranslated message: say why and leave it in the box.
+      showToast('Not sent — ' + err.message, true);
+    } finally {
+      compose.busy = false;
+      renderChip();
+    }
+  }
+
+  function onComposeKey(e) {
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (Date.now() < compose.passthroughUntil) return;
+    if (!composeAllowed(state.settings)) return;
+
+    const el = editableOf(deepActiveElement());
+    if (!el) return;
+
+    const text = readEditable(el).trim();
+    if (!text) return;
+    // Nothing Latin to translate, or already in the target language.
+    if (!/[A-Za-z]/.test(text)) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    if (compose.busy) return;
+    runCompose(el, text, state.settings, siteRule() || { send: null });
+  }
+
+  function initCompose() {
+    // The content script also runs in sub-frames; one chip and one listener is
+    // enough, and the composers we target live in the top document.
+    if (window.top !== window.self) return;
+    window.addEventListener('keydown', onComposeKey, true);
+    renderChip();
+    setInterval(() => {
+      if (state.settings) renderChip();
+    }, 4000);
+  }
+
   /* ---------------------------------------------------------------- */
   /* boot                                                             */
   /* ---------------------------------------------------------------- */
 
   const DEFAULT_FALLBACK = {
     enabled: true, mode: 'replace', target: 'English', visibleOnly: true,
-    maxChars: 1600, maxSegments: 32, disabledSites: []
+    maxChars: 1600, maxSegments: 32, disabledSites: [],
+    composeEnabled: false, composeTarget: 'auto', composeSend: true, composeAllSites: false
   };
 
   (async () => {
     const settings = await refreshSettings();
     if (!settings) return;
+
+    // The composer feature is independent of page translation: it works with
+    // page translation off, and on sites the translator leaves alone.
+    const startCompose = () => initCompose();
+    if (document.body) startCompose();
+    else window.addEventListener('DOMContentLoaded', startCompose, { once: true });
+
     if (!settings.enabled || !originAllowed(settings)) return;
     if (document.body) activate();
     else window.addEventListener('DOMContentLoaded', activate, { once: true });
@@ -980,6 +1265,7 @@
     const upstreamChanged =
       !!prev &&
       (prev.model !== next.model || prev.endpoint !== next.endpoint || prev.target !== next.target);
+    renderChip();
     if (!allowed && state.active) deactivate();
     else if (allowed && !state.active) activate();
     else if (state.active && (prevMode !== next.mode || upstreamChanged)) {

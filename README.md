@@ -67,6 +67,7 @@ Endpoint formats accepted: `http://127.0.0.1:8888/v1` or `http://127.0.0.1:8888`
 | Disable a site | Check **Disabled on this site** in the popup |
 | Captions | Check **Keep original text** to keep the source and put translations underneath; leave it off (default) for English only |
 | Retry misses | **Translate now** re-scans; finished blocks are skipped |
+| **Chat composer** | Turn on *Translate my message when I press Enter* — see below |
 
 Pages with JA/ZH/KO content translate automatically on load once enabled. Dynamically
 injected content (SPAs, infinite scroll, chat apps) is picked up by a MutationObserver.
@@ -92,6 +93,38 @@ because the Latin/CJK comparison is by character count, not word count. Short st
 Two more guards: English input that comes back in Japanese/Chinese/Korean is rejected with a
 "check the Target setting" error rather than written into the page, and the popup status shows the
 active target (`7 segments translated → English`) so a mis-set Target is visible at a glance.
+
+## Chat composer — write English, send Japanese
+
+For chat boxes that send on Enter (Twitch, YouTube comments, Discord web), the extension can
+translate **what you type** before it goes out. Enable *Chat composer → Translate my message
+when I press Enter* in the popup; a small `EN→JA` chip appears in the corner so you can see it is
+live and turn it off with one click.
+
+Type English, press Enter. The extension:
+
+1. intercepts the keypress **in the capture phase**, before the site's own handler, and cancels it;
+2. reads the box, translates it through your local model, and writes the result back the way a
+   person would — `insertText` through `beforeinput` for rich editors (Slate on Discord, Draft.js
+   on Twitch, contenteditable on YouTube), the native `value` setter for plain textareas, so the
+   editor's internal model stays in sync and the send button does not post an empty message;
+3. re-dispatches Enter so the site sends it, falling back to clicking the site's send button for
+   editors that ignore untrusted keys.
+
+**Nothing is ever posted in English.** If the model fails, returns nothing, echoes the text back,
+or answers in the wrong script, the send is cancelled, your text stays in the box and a red toast
+says why. Shift+Enter (newline) is never intercepted, IME composition is respected, and messages
+already in the target language are sent untouched.
+
+*Write in* defaults to **Same as the page** — `document.documentElement.lang`, else whichever
+script dominates the page, else Japanese. The chip shows the resolved direction (`EN→JA`,
+`EN→ZH`, `EN→KO`). Only twitch.tv, youtube.com and discord.com are enabled by default; *Also on
+other sites* removes that restriction.
+
+Two limits worth knowing: translation costs a round trip, so there is a visible pause between
+Enter and the message appearing, and the model must be able to write the target language well —
+an 8B model that only translates *well* in one direction will show it here.
+
 
 **Skipped by design:** `<pre>`, `<code>`, `<kbd>`, form fields' values, `contenteditable`,
 `translate="no"`, `.notranslate`, iframes' chrome, and anything with fewer than 2 CJK

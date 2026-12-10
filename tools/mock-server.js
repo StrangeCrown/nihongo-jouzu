@@ -26,6 +26,9 @@ const server = http.createServer((req, res) => {
         payload = JSON.parse(body);
       } catch (e) {}
 
+      const systemMsg = payload.messages?.find((m) => m.role === 'system')?.content || '';
+      const target = (systemMsg.match(/into ([A-Za-z]+)/) || [])[1] || 'English';
+      const PREFIX = { Japanese: 'モック', Chinese: '模拟', Korean: '모의', English: 'MOCK' }[target] || 'MOCK';
       const userMsg = payload.messages?.find((m) => m.role === 'user')?.content || '';
       const lines = (userMsg.match(/^\s*\d+\.\s*(.*)$/gm) || []).map((l) =>
         l.replace(/^\s*\d+\.\s*/, '')
@@ -37,7 +40,11 @@ const server = http.createServer((req, res) => {
         console.log('  prompt-head:', JSON.stringify(userMsg.slice(0, 160)));
       }
       const content = lines
-        .map((t, i) => `${i + 1}. MOCK ${i + 1}: ${t.replace(/[^\x20-\x7E]/g, '').trim() || 'translated'}`)
+        .map(
+          (t, i) =>
+            `${i + 1}. ${PREFIX} ${i + 1}: ` +
+            (t.replace(/[^\x20-\x7E]/g, '').trim() || 'translated')
+        )
         .join('\n');
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
